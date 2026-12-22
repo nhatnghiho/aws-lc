@@ -142,12 +142,21 @@ jobs:
           cmake -GNinja -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=1
           ninja -C build tool_openssl_test
           cd build/tool-openssl
-          T=PKeyPassinTest.PromptsWithoutPassin
-          ./tool_openssl_test --gtest_filter="*" > /tmp/full.txt 2>&1 || true
-          grep -E '^\[  FAILED  \]' /tmp/full.txt || echo "full suite: no failures"
-          for S in TxtDbTest CATest CRLTest CRLComparisonTest DgstComparisonTest SHA2ComparisonTest DgstTest DgstOptionUsageErrorsTest DhparamTest DhparamErrorTest DhparamComparisonTest ECTest EcparamTest EcparamOptionUsageErrorsTest EcparamComparisonTest EncTest EncOptionUsageErrorsTest EncComparisonTest GenRSATest GenPKeyTest OcspTest OrderedArgsTest PassUtilTest PKCS8Test PKCS8ComparisonTest PKCS12Test PKCS12ComparisonTest PKCS12ExportTest PKeyTest PKeyUsageTest; do
-            if ./tool_openssl_test --gtest_filter="\$S.*:\$T" > /tmp/pair.txt 2>&1; then echo "PAIR \$S: pass"; else echo "PAIR \$S: FAIL"; grep -E '^\[  FAILED  \]' /tmp/pair.txt; fi
+          r() { if "\$@" > /tmp/o.txt 2>&1; then echo "  pass"; else echo "  FAIL"; grep -E '^\[  FAILED  \]' /tmp/o.txt | sort -u; fi; }
+          echo "A: full suite, stdin=/dev/null, stdout+stderr on one pipe"
+          ./tool_openssl_test < /dev/null 2>&1 | cat > /tmp/a.txt; grep -E '^\[  FAILED  \]' /tmp/a.txt | sort -u || echo "  pass"
+          echo "B: full suite, stdin=/dev/null, output to file"
+          r sh -c './tool_openssl_test < /dev/null'
+          echo "C: full suite, stdin=pipe, stdout+stderr on one pipe"
+          true | ./tool_openssl_test 2>&1 | cat > /tmp/c.txt; grep -E '^\[  FAILED  \]' /tmp/c.txt | sort -u || echo "  pass"
+          for i in 0 1 2; do
+            echo "D\$i: shard \$i of 3, like all_tests.go"
+            GTEST_TOTAL_SHARDS=3 GTEST_SHARD_INDEX=\$i ./tool_openssl_test < /dev/null 2>&1 | cat > /tmp/d.txt; grep -E '^\[  FAILED  \]' /tmp/d.txt | sort -u || echo "  pass"
           done
+          echo "E: only the test, stdin=/dev/null"
+          r sh -c './tool_openssl_test --gtest_filter=PKeyPassinTest.PromptsWithoutPassin < /dev/null'
+          echo "F: only the test, stdin=/dev/null, one pipe"
+          ./tool_openssl_test --gtest_filter=PKeyPassinTest.PromptsWithoutPassin < /dev/null 2>&1 | cat > /tmp/f.txt; grep -E '^\[  FAILED  \]' /tmp/f.txt | sort -u || echo "  pass"
           EOF
 
   netbsd:
