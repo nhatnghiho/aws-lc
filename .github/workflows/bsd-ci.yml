@@ -6,6 +6,7 @@ on:
     branches: ["*"]
   schedule:
     - cron: '0 8 * * *'
+  workflow_dispatch:
 concurrency:
   # The event name keeps a push to main from cancelling the nightly scheduled run (and with it the
   # failure metric published by report-failures) when the two coincide.
@@ -77,14 +78,14 @@ jobs:
         run: tests/ci/run_bsd_tests.sh
 
   OpenBSD:
-    if: github.event_name == 'schedule'
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     name: OpenBSD ${{ matrix.version }} (${{ matrix.arch }}) test
     strategy:
       fail-fast: false
       matrix:
-        arch: ["x86-64", "arm64"]
-        version: ["7.5", "7.6"]
+        arch: ["x86-64"]
+        version: ["7.6"]
     defaults:
       run:
         shell: cpa.sh {0}
@@ -136,11 +137,18 @@ jobs:
           set -x
           sudo su -c unlimited -s /usr/local/bin/bash -l runner <<EOF
           set -x
-          export AWS_LC_GO_TEST_TIMEOUT=${AWS_LC_GO_TEST_TIMEOUT}
           cd $(pwd)
           export PATH="${HOME}/bin:${PATH}"
-          env
-          tests/ci/run_bsd_tests.sh
+          cmake -GNinja -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=1
+          ninja -C build tool_openssl_test
+          cd build/tool-openssl
+          ktrace -i -f /tmp/trace.out ./tool_openssl_test --gtest_filter='PKeyPassinTest.PromptsWithoutPassin' || true
+          kdump -f /tmp/trace.out > /tmp/kdump.txt
+          grep -c . /tmp/kdump.txt
+          grep -n -E 'EFAULT|Bad address' /tmp/kdump.txt | head -20
+          for n in \$(grep -n -E 'EFAULT' /tmp/kdump.txt | head -4 | cut -d: -f1); do
+            echo "===== around line \$n"; sed -n "\$((n-40)),\$((n+5))p" /tmp/kdump.txt
+          done
           EOF
 
   netbsd:
