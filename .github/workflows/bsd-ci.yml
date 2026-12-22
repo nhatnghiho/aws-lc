@@ -142,16 +142,14 @@ jobs:
           cmake -GNinja -B build -DCMAKE_BUILD_TYPE=Release -DFIPS=1
           ninja -C build tool_openssl_test
           cd build/tool-openssl
-          r() { if "\$@" > /tmp/o.txt 2>&1; then echo "  pass"; else echo "  FAIL"; grep -E '^\[  FAILED  \]' /tmp/o.txt | sort -u; sed -n '/PromptsWithoutPassin/,+40p' /tmp/o.txt | grep -E 'Error|error:|Failure|trace' | head -12; fi; }
-          echo "G: FIPS static, only the test"
-          r ./tool_openssl_test --gtest_filter=PKeyPassinTest.PromptsWithoutPassin
-          echo "H: FIPS static, full suite"
-          r ./tool_openssl_test
-          echo "I: FIPS static, ktrace on the test"
-          ktrace -i -f /tmp/trace.out ./tool_openssl_test --gtest_filter=PKeyPassinTest.PromptsWithoutPassin > /dev/null 2>&1 || true
+          ./tool_openssl_test --gtest_filter=PKeyPassinTest.PromptsWithoutPassin > /tmp/o.txt 2>&1 || true
+          grep -n -E 'Failure|Error|error:|Google Test trace|pkey_test.cc' /tmp/o.txt | head -30
+          ktrace -i -t cn -f /tmp/trace.out ./tool_openssl_test --gtest_filter=PKeyPassinTest.PromptsWithoutPassin > /dev/null 2>&1 || true
           kdump -f /tmp/trace.out > /tmp/kdump.txt
-          for n in \$(grep -n -E 'EFAULT' /tmp/kdump.txt | head -3 | cut -d: -f1); do
-            echo "===== around line \$n"; sed -n "\$((n-30)),\$((n+3))p" /tmp/kdump.txt
+          wc -l /tmp/kdump.txt
+          grep -n -E 'Bad address|errno 14' /tmp/kdump.txt | head -10
+          for n in \$(grep -n -E 'errno 14' /tmp/kdump.txt | head -2 | cut -d: -f1); do
+            echo "===== around line \$n"; sed -n "\$((n-60)),\$((n+4))p" /tmp/kdump.txt
           done
           EOF
 
