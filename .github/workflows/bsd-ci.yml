@@ -142,12 +142,11 @@ jobs:
           cmake -GNinja -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=1
           ninja -C build tool_openssl_test
           cd build/tool-openssl
-          ktrace -i -f /tmp/trace.out ./tool_openssl_test --gtest_filter='PKeyPassinTest.PromptsWithoutPassin' || true
-          kdump -f /tmp/trace.out > /tmp/kdump.txt
-          grep -c . /tmp/kdump.txt
-          grep -n -E 'EFAULT|Bad address' /tmp/kdump.txt | head -20
-          for n in \$(grep -n -E 'EFAULT' /tmp/kdump.txt | head -4 | cut -d: -f1); do
-            echo "===== around line \$n"; sed -n "\$((n-40)),\$((n+5))p" /tmp/kdump.txt
+          T=PKeyPassinTest.PromptsWithoutPassin
+          ./tool_openssl_test --gtest_filter="*" > /tmp/full.txt 2>&1 || true
+          grep -E '^\[  FAILED  \]' /tmp/full.txt || echo "full suite: no failures"
+          for S in TxtDbTest CATest CRLTest CRLComparisonTest DgstComparisonTest SHA2ComparisonTest DgstTest DgstOptionUsageErrorsTest DhparamTest DhparamErrorTest DhparamComparisonTest ECTest EcparamTest EcparamOptionUsageErrorsTest EcparamComparisonTest EncTest EncOptionUsageErrorsTest EncComparisonTest GenRSATest GenPKeyTest OcspTest OrderedArgsTest PassUtilTest PKCS8Test PKCS8ComparisonTest PKCS12Test PKCS12ComparisonTest PKCS12ExportTest PKeyTest PKeyUsageTest; do
+            if ./tool_openssl_test --gtest_filter="\$S.*:\$T" > /tmp/pair.txt 2>&1; then echo "PAIR \$S: pass"; else echo "PAIR \$S: FAIL"; grep -E '^\[  FAILED  \]' /tmp/pair.txt; fi
           done
           EOF
 
